@@ -2,12 +2,12 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>O Desafio do Quadrado!!</title>
     <style>
-        body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; height: 100vh; background-color: #1a252f; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+        body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; height: var(--app-h, 100vh); overscroll-behavior: none; background-color: #1a252f; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
         
-        #main-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 450px; height: 100vh; padding-top: 3vh; box-sizing: border-box; position: relative; z-index: 10; }
+        #main-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 450px; height: var(--app-h, 100vh); padding-top: 3vh; box-sizing: border-box; position: relative; z-index: 10; }
         
         #ui { color: white; font-size: 12px; margin-bottom: 10px; font-weight: bold; visibility: hidden; text-align: center; line-height: 1.4; background: rgba(0,0,0,0.45); backdrop-filter: blur(4px); padding: 8px; border-radius: 10px; position: relative; width: 300px; box-sizing: border-box; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1); }
         
@@ -42,7 +42,8 @@
         .skin-opt.selected { border-color: #f1c40f; background: #5d6d7e; transform: scale(1.05); }
         .color-preview { width: 20px; height: 20px; margin: 0 auto 5px; border-radius: 3px; border: 1.5px solid #000; }
         
-        #controls-area { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 0 40px; box-sizing: border-box; margin-top: auto; margin-bottom: 5vh; z-index: 50; }
+        #controls-area { display: flex; width: 100%; max-width: 450px; justify-content: space-between; align-items: center; padding: 0 40px; box-sizing: border-box; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); z-index: 50; pointer-events: none; }
+        #controls-area > * { pointer-events: auto; }
         
         #joystick-container { position: relative; width: 120px; height: 120px; touch-action: none; }
         #joystick-base { width: 100%; height: 100%; background: rgba(52, 152, 219, 0.2); border-radius: 50%; position: relative; border: 3px solid rgba(52, 152, 219, 0.5); box-sizing: border-box; display: none; }
@@ -135,6 +136,27 @@
         const warningMsg = document.getElementById("warning-msg");
         const joystickBase = document.getElementById("joystick-base");
         const dashBtn = document.getElementById("dashBtn");
+
+        // --- ALTURA REAL DA TELA (corrige o 100vh do navegador do celular) ---
+        function setAppHeight() { document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px'); }
+        setAppHeight();
+        window.addEventListener('resize', setAppHeight);
+        window.addEventListener('orientationchange', () => setTimeout(setAppHeight, 150));
+
+        // --- DETECTA CELULAR/TABLET x COMPUTADOR ---
+        let isMobile = /Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(navigator.userAgent)
+            || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) // iPadOS
+            || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+
+        function showTouchControls() {
+            if (!isMobile) return;
+            joystickBase.style.display = "block";
+            dashBtn.style.display = "block";
+        }
+        // Se um toque acontecer num dispositivo detectado como computador (ex.: notebook com tela touch), liga os botões
+        window.addEventListener('touchstart', () => {
+            if (!isMobile) { isMobile = true; if (gameActive) showTouchControls(); }
+        }, { once: true, passive: true });
 
         // --- SPRITES DO JOGADOR ---
         const playerSpritePreto = new Image();
@@ -266,6 +288,7 @@
         let joyX = 0, joyY = 0;
         let lastDirX = 0, lastDirY = -1; 
         let isDraggingJoy = false;
+        let joyTouchId = null;
 
         function formatTime(s) {
             const mins = Math.floor(s / 60).toString().padStart(2, '0');
@@ -320,9 +343,9 @@
         }
 
         joystickBase.addEventListener('mousedown', (e) => { isDraggingJoy = true; updateJoystick(e.clientX, e.clientY); });
-        joystickBase.addEventListener('touchstart', (e) => { isDraggingJoy = true; updateJoystick(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, {passive: false});
+        joystickBase.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; joyTouchId = t.identifier; isDraggingJoy = true; updateJoystick(t.clientX, t.clientY); e.preventDefault(); }, {passive: false});
         window.addEventListener('mousemove', (e) => { if (isDraggingJoy) updateJoystick(e.clientX, e.clientY); });
-        window.addEventListener('touchmove', (e) => { if (isDraggingJoy) updateJoystick(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+        window.addEventListener('touchmove', (e) => { if (!isDraggingJoy) return; for (const t of e.touches) { if (t.identifier === joyTouchId) { updateJoystick(t.clientX, t.clientY); break; } } }, {passive: false});
 
         function resetJoy() {
             isDraggingJoy = false; joyX = 0; joyY = 0;
@@ -331,7 +354,9 @@
             stick.style.transform = `translate(0px, 0px)`;
         }
         window.addEventListener('mouseup', resetJoy);
-        window.addEventListener('touchend', resetJoy);
+        const endJoyTouch = (e) => { for (const t of e.changedTouches) { if (t.identifier === joyTouchId) { joyTouchId = null; resetJoy(); break; } } };
+        window.addEventListener('touchend', endJoyTouch);
+        window.addEventListener('touchcancel', endJoyTouch);
 
         function doDash(e) {
             if(e) { e.preventDefault(); e.stopPropagation(); }
@@ -505,8 +530,7 @@
             startScreen.style.display = "none"; skinScreen.style.display = "none"; pauseScreen.style.display = "none"; gameOverScreen.style.display = "none";
             
             ui.style.visibility = "visible"; 
-            joystickBase.style.display = "block";
-            dashBtn.style.display = "block";
+            showTouchControls();
             gameActive = true; 
             
             addEnemy(); 
